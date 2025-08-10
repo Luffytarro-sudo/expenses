@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Daily Expense Tracker</title>
+<style>
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    margin: 0; padding: 0;
+    background-color: #f4f6f8;
+    background-size: cover;
+    background-position: center;
+  }
+  .container {
+    max-width: 800px;
+    margin: 40px auto;
+    background-color: rgba(255, 255, 255, 0.9);
+    padding: 30px;
+    border-radius: 10px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+  }
+  h1 { text-align: center; color: #007bff; }
+  .profile-pic-container {
+    position: relative;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  .profile-pic {
+    width: 120px; height: 120px;
+    border-radius: 50%; object-fit: cover;
+    border: 4px solid #007bff;
+  }
+  .profile-note {
+    position: absolute;
+    bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 123, 255, 0.85);
+    color: white; font-size: 0.8em;
+    padding: 2px 8px;
+    border-radius: 12px;
+  }
+  label { display: block; margin-top: 10px; font-weight: bold; }
+  input, button {
+    width: 100%; padding: 12px; margin-top: 5px;
+    border-radius: 5px; border: 1px solid #ccc;
+    font-size: 1em;
+  }
+  button {
+    background-color: #007bff; color: white; border: none;
+    cursor: pointer; margin-top: 20px;
+  }
+  button:hover { background-color: #0056b3; }
+  .summary p { font-weight: bold; margin: 8px 0; }
+  table {
+    width: 100%; margin-top: 20px; border-collapse: collapse;
+    background-color: rgba(255,255,255,0.8);
+  }
+  th, td {
+    padding: 10px; border-bottom: 1px solid #ddd; text-align: center;
+  }
+  th { background-color: rgba(0,123,255,0.85); color: white; }
+  .date-total {
+    background-color: #e9f3ff;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Daily Expense Tracker</h1>
+
+  <div class="profile-pic-container">
+    <img src="https://via.placeholder.com/120" id="profilePic" alt="Profile Picture" class="profile-pic"/>
+    <div id="profileNote" class="profile-note"></div>
+    <input type="file" id="profilePicUpload" accept="image/*" onchange="uploadProfilePic()" />
+    <input type="text" id="noteInput" placeholder="Enter profile note..." oninput="updateProfileNote()" />
+  </div>
+
+  <div style="text-align:center; margin-bottom:20px;">
+    <input type="file" id="backgroundUpload" accept="image/*" onchange="uploadBackground()" />
+    <p><strong>Choose Background</strong></p>
+  </div>
+
+  <label>Monthly Allowance:</label>
+  <input type="number" id="monthlyAllowance" value="5000">
+  <label>Boarding House Rent:</label>
+  <input type="number" id="fixedExpense" value="850">
+  <label>Days in Month:</label>
+  <input type="number" id="daysInMonth" value="31">
+  <button onclick="calculateBudget()">Set Budget</button>
+
+  <div class="summary">
+    <p>Daily Budget: ₱<span id="dailyBudget">0</span></p>
+    <p>Remaining Budget: ₱<span id="remainingBudget">0</span></p>
+    <p>Total Saved: ₱<span id="totalSaved">0</span></p>
+  </div>
+
+  <hr>
+
+  <label>Date:</label>
+  <input type="date" id="expenseDate">
+  <label>Item Name:</label>
+  <input type="text" id="itemName">
+  <label>Amount Spent:</label>
+  <input type="number" id="amountSpent">
+  <button onclick="addExpense()">Add Expense</button>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Item</th>
+        <th>Amount</th>
+        <th>Daily Budget</th>
+        <th>Saved</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="expenseTable"></tbody>
+  </table>
+
+  <div class="summary">
+    <p>Total Spent: ₱<span id="totalSpentAll">0</span></p>
+    <p>Total Saved Overall: ₱<span id="totalSavedAll">0</span></p>
+  </div>
+</div>
+
+<script>
+  let dailyBudget = 0, monthlyRemaining = 0, totalSaved = 0;
+  let expenses = [];
+
+  window.onload = function () {
+    const savedProfilePic = localStorage.getItem("profilePic");
+    if (savedProfilePic) document.getElementById("profilePic").src = savedProfilePic;
+
+    const savedNote = localStorage.getItem("profileNote");
+    if (savedNote) {
+      document.getElementById("profileNote").innerText = savedNote;
+      document.getElementById("noteInput").value = savedNote;
+    }
+
+    const savedBackground = localStorage.getItem("backgroundImage");
+    if (savedBackground) document.body.style.backgroundImage = `url(${savedBackground})`;
+
+    const savedData = JSON.parse(localStorage.getItem("budgetData"));
+    if (savedData) {
+      dailyBudget = savedData.dailyBudget;
+      monthlyRemaining = savedData.monthlyRemaining;
+      totalSaved = savedData.totalSaved;
+      document.getElementById("dailyBudget").innerText = dailyBudget.toFixed(2);
+      document.getElementById("remainingBudget").innerText = monthlyRemaining.toFixed(2);
+      document.getElementById("totalSaved").innerText = totalSaved.toFixed(2);
+    }
+
+    const savedExpenses = JSON.parse(localStorage.getItem("expenses"));
+    if (savedExpenses) {
+      expenses = savedExpenses;
+      renderExpenses();
+    }
+  };
+
+  function calculateBudget() {
+    const allowance = parseFloat(document.getElementById("monthlyAllowance").value) || 0;
+    const rent = parseFloat(document.getElementById("fixedExpense").value) || 0;
+    const days = parseInt(document.getElementById("daysInMonth").value) || 1;
+    const netAllowance = allowance - rent;
+    dailyBudget = netAllowance / days;
+    monthlyRemaining = netAllowance;
+    totalSaved = 0;
+    expenses = [];
+    updateSummary();
+    renderExpenses();
+    saveData();
+  }
+
+  function addExpense() {
+    const date = document.getElementById("expenseDate").value;
+    const item = document.getElementById("itemName").value;
+    const amount = parseFloat(document.getElementById("amountSpent").value);
+    if (!date || !item || isNaN(amount)) return alert("Fill in all fields.");
+
+    let daySpent = expenses.filter(e => e.date === date).reduce((sum, e) => sum + e.amount, 0) + amount;
+    let savedAmount = Math.max(dailyBudget - daySpent, 0);
+    monthlyRemaining -= amount;
+
+    expenses.push({ date, item, amount, saved: savedAmount });
+    updateSummary();
+    renderExpenses();
+    saveData();
+
+    document.getElementById("expenseDate").value = "";
+    document.getElementById("itemName").value = "";
+    document.getElementById("amountSpent").value = "";
+  }
+
+  function deleteExpense(index) {
+    monthlyRemaining += expenses[index].amount;
+    expenses.splice(index, 1);
+    updateSummary();
+    renderExpenses();
+    saveData();
+  }
+
+  function renderExpenses() {
+    const table = document.getElementById("expenseTable");
+    table.innerHTML = "";
+    let grouped = {};
+
+    expenses.forEach((e, i) => {
+      if (!grouped[e.date]) grouped[e.date] = [];
+      grouped[e.date].push({ ...e, index: i });
+    });
+
+    let totalSpentAll = 0;
+    let totalSavedAll = 0;
+
+    for (let date in grouped) {
+      grouped[date].forEach(e => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${e.date}</td>
+          <td>${e.item}</td>
+          <td>₱${e.amount.toFixed(2)}</td>
+          <td>₱${dailyBudget.toFixed(2)}</td>
+          <td>₱${e.saved.toFixed(2)}</td>
+          <td><button onclick="deleteExpense(${e.index})">Delete</button></td>
+        `;
+        table.appendChild(row);
+        totalSpentAll += e.amount;
+        totalSavedAll += e.saved;
+      });
+
+      const dateTotalRow = document.createElement("tr");
+      const dateTotal = grouped[date].reduce((sum, e) => sum + e.amount, 0);
+      dateTotalRow.classList.add("date-total");
+      dateTotalRow.innerHTML = `
+        <td colspan="6">Total Spent on ${date}: ₱${dateTotal.toFixed(2)}</td>
+      `;
+      table.appendChild(dateTotalRow);
+    }
+
+    document.getElementById("totalSpentAll").innerText = totalSpentAll.toFixed(2);
+    document.getElementById("totalSavedAll").innerText = totalSavedAll.toFixed(2);
+  }
+
+  function updateSummary() {
+    totalSaved = [...new Set(expenses.map(e => e.date))]
+      .reduce((sum, d) => {
+        let spent = expenses.filter(e => e.date === d).reduce((a, b) => a + b.amount, 0);
+        return sum + Math.max(dailyBudget - spent, 0);
+      }, 0);
+    document.getElementById("dailyBudget").innerText = dailyBudget.toFixed(2);
+    document.getElementById("remainingBudget").innerText = monthlyRemaining.toFixed(2);
+    document.getElementById("totalSaved").innerText = totalSaved.toFixed(2);
+  }
+
+  function saveData() {
+    localStorage.setItem("budgetData", JSON.stringify({ dailyBudget, monthlyRemaining, totalSaved }));
+    localStorage.setItem("expenses", JSON.stringify(expenses));
+  }
+
+  function uploadProfilePic() {
+    const file = document.getElementById("profilePicUpload").files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = function () {
+        document.getElementById("profilePic").src = reader.result;
+        localStorage.setItem("profilePic", reader.result);
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  function updateProfileNote() {
+    const note = document.getElementById("noteInput").value;
+    document.getElementById("profileNote").innerText = note;
+    localStorage.setItem("profileNote", note);
+  }
+
+  function uploadBackground() {
+    const file = document.getElementById("backgroundUpload").files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = function () {
+        document.body.style.backgroundImage = `url(${reader.result})`;
+        localStorage.setItem("backgroundImage", reader.result);
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+</script>
+
+</body>
+</html>
